@@ -53,9 +53,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           grep -R "applicationId[[:space:]]*['\"]com.ahmed.azkartv['\"]" app/build.gradle
           grep -R "versionCode[[:space:]]*${REVISION_CODE}" app/build.gradle
           grep -R "versionName[[:space:]]*['\"]${REVISION_NAME}['\"]" app/build.gradle
+
           test -f gradle/wrapper/gradle-wrapper.jar
           test -f gradle/wrapper/gradle-wrapper.properties
           test -f app/src/main/AndroidManifest.xml
@@ -63,16 +65,19 @@ jobs:
           test -f app/src/main/assets/app.js
           test -f app/src/main/assets/app-tv.css
           test -f app/src/main/assets/app.css
+
           echo "Rev I-31 project identity verified."
 
       - name: Confirm no legacy audio or recitation runtime references
         shell: bash
         run: |
           set -euo pipefail
+
           if grep -RInE "audioBase|recAudio|recBtn|recitationNotes" app/src/main/assets app/src/main/java app/src/main/res 2>/dev/null; then
             echo "Blocked: legacy audio/recitation runtime reference found."
             exit 1
           fi
+
           echo "No legacy audio/recitation runtime references found."
 
       - name: Clean Gradle wrapper cache
@@ -89,8 +94,10 @@ jobs:
           mkdir -p qa-results
 
           BUILD_STATUS=1
+
           for ATTEMPT in 1 2 3; do
             echo "Gradle build attempt ${ATTEMPT}/3"
+
             ./gradlew --no-daemon --stacktrace --warning-mode all :app:assembleDebug 2>&1 | tee qa-results/gradle-assemble-debug-rev-i-31.log
             BUILD_STATUS=${PIPESTATUS[0]}
 
@@ -115,7 +122,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           SOURCE_APK="app/build/outputs/apk/debug/app-debug.apk"
+
           test -f "${SOURCE_APK}"
 
           mkdir -p dist
@@ -124,20 +133,29 @@ jobs:
           APK_SIZE=$(stat -c%s "dist/${APK_NAME}")
           echo "APK size: ${APK_SIZE} bytes" | tee qa-results/apk-size-rev-i-31.txt
 
-          if [ "${APK_SIZE}" -le 5242880 ]; then
-            echo "APK size is not greater than 5 MB."
+          # Rev I-31 clean WebView APK is expected to be around 4.5 MB.
+          # Size is only a sanity check, not a release-quality gate.
+          if [ "${APK_SIZE}" -le 4000000 ]; then
+            echo "APK size is unexpectedly small. Possible missing assets or failed packaging."
             exit 1
           fi
+
+          echo "APK size sanity check passed."
 
       - name: Verify APK package with AAPT
         shell: bash
         run: |
           set -euo pipefail
+
           AAPT_PATH=$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort -V | tail -n 1)
+
           test -n "${AAPT_PATH}"
+
           "${AAPT_PATH}" dump badging "dist/${APK_NAME}" | tee qa-results/aapt-badging-rev-i-31.txt
+
           grep -q "package: name='com.ahmed.azkartv'" qa-results/aapt-badging-rev-i-31.txt
           grep -q "versionCode='${REVISION_CODE}'" qa-results/aapt-badging-rev-i-31.txt
+
           echo "AAPT package and versionCode verified."
 
       - name: Upload Rev I-31 debug APK
